@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RideStatus {
+  BOOKED
+  ACTIVE
+  RISK_FLAGGED
+  SOS_ACTIVE
+  RESOLVED
+}
+
+enum IncidentType {
+  SOS_MANUAL
+  SOS_DISCONNECT
+  HARASSMENT_DETECTED
+  MANUAL_REPORT
+}
+
+enum IncidentStatus {
+  ACTIVE
+  VERIFIED
+  EXPIRED
+  DISPUTED
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model Ride {
+  id          String     @id @default(uuid())
+  passengerId String
+  driverId    String
+  cabDeviceId String
+  status      RideStatus @default(BOOKED)
+  createdAt   DateTime   @default(now())
+  sosEvents   SOS[]
+  incidents   Incident[]
+}
+
+model SOS {
+  id        String   @id @default(uuid())
+  rideId    String
+  reason    String
+  createdAt DateTime @default(now())
+  ride      Ride     @relation(fields: [rideId], references: [id], onDelete: Cascade)
+}
+
+model Incident {
+  id             String         @id @default(uuid())
+  type           IncidentType
+  status         IncidentStatus @default(ACTIVE)
+  lat            Float
+  lng            Float
+  severity       Float          @default(1.0)
+  confidence     Float          @default(1.0)
+  reporterWeight Float          @default(1.0)
+  baseScore      Float          @default(1.0)
+  rideId         String?
+  ride           Ride?          @relation(fields: [rideId], references: [id], onDelete: SetNull)
+  hotspotId      String?
+  hotspot        Hotspot?       @relation(fields: [hotspotId], references: [id], onDelete: SetNull)
+  expiresAt      DateTime
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  @@index([createdAt])
+  @@index([hotspotId])
+  @@index([status])
+}
+
+model Hotspot {
+  id               String    @id @default(uuid())
+  riskLevel        RiskLevel @default(LOW)
+  centerLat        Float
+  centerLng        Float
+  radiusMeters     Float
+  riskScore        Float
+  confidence       Float
+  incidentCount    Int       @default(0)
+  trend            Float     @default(0.0)
+  predictiveFactor Float     @default(1.0)
+  active           Boolean   @default(true)
+  expiresAt        DateTime
+  lastCalculated   DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  incidents        Incident[]
+  @@index([active])
+  @@index([expiresAt])
+}

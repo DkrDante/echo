@@ -1,0 +1,94 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// ADD THESE MODELS TO YOUR EXISTING schema.prisma
+// Requires PostGIS extension:  CREATE EXTENSION IF NOT EXISTS postgis;
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum IncidentType {
+  SOS_MANUAL
+  SOS_DISCONNECT
+  HARASSMENT_DETECTED
+  MANUAL_REPORT
+}
+
+enum IncidentStatus {
+  ACTIVE
+  VERIFIED
+  EXPIRED
+  DISPUTED
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model Incident {
+  id              String         @id @default(uuid())
+  type            IncidentType
+  status          IncidentStatus @default(ACTIVE)
+
+  // Geography – stored as PostGIS point (lng, lat)
+  // Prisma does not natively type PostGIS; we use Unsupported for the column
+  // and raw queries where needed.
+  location        Unsupported("geography(Point, 4326)")
+
+  lat             Float
+  lng             Float
+
+  severity        Float          @default(1.0)   // 0.0 – 1.0
+  confidence      Float          @default(1.0)   // 0.0 – 1.0
+  reporterWeight  Float          @default(1.0)   // boosted for verified SOS
+
+  rideId          String?
+  ride            Ride?          @relation(fields: [rideId], references: [id], onDelete: SetNull)
+
+  // Raw score cached at insert (decays at query time)
+  baseScore       Float          @default(1.0)
+
+  expiresAt       DateTime       // rolling TTL, set at insert
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  hotspotId       String?
+  hotspot         Hotspot?       @relation(fields: [hotspotId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([hotspotId])
+  @@index([status])
+}
+
+model Hotspot {
+  id              String     @id @default(uuid())
+  riskLevel       RiskLevel  @default(LOW)
+
+  // Center point
+  centerLat       Float
+  centerLng       Float
+
+  // Bounding circle radius in metres
+  radiusMeters    Float
+
+  // Aggregate scores
+  riskScore       Float      // weighted composite
+  confidence      Float      // 0–1
+  incidentCount   Int        @default(0)
+
+  // Trend: +ve = increasing risk, -ve = decreasing
+  trend           Float      @default(0.0)
+
+  // Predictive adjustment factor from time-of-day model
+  predictiveFactor Float     @default(1.0)
+
+  active          Boolean    @default(true)
+  expiresAt       DateTime
+  lastCalculated  DateTime   @default(now())
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  incidents       Incident[]
+
+  @@index([active])
+  @@index([expiresAt])
+}
